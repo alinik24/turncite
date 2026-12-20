@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-visual.txt pytest "jiwer>=4,<5" "rapidfuzz>=3,<4"
+      - name: Verify vendored Freefall manifest
+        run: python -m scripts.sync_freefall --verify-local
+      - name: Run Python test suite
+        run: python -m pytest -q tests
+      - name: Run JavaScript tests and syntax check
+        run: |
+          node --test tests/*.cjs
+          node --check static/app.js

@@ -1,0 +1,53 @@
+name: Sync Freefall Upstream
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-freefall:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-visual.txt pytest "jiwer>=4,<5" "rapidfuzz>=3,<4"
+      - name: Sync vendored Freefall modules from upstream
+        id: sync
+        run: |
+          python -m scripts.sync_freefall --apply | tee sync_result.json
+          if git diff --quiet meeting_stack/freefall; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify visual and sync tests
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          python -m scripts.sync_freefall --verify-local
+          python -m pytest -q tests/test_freefall_sync.py tests/test_visual.py
+      - name: Create Pull Request
+        if: steps.sync.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/sync-freefall
+          base: dev
+          commit-message: "chore(freefall): sync vendored helpers with upstream"
+          title: "chore(freefall): sync vendored helpers with upstream"
+          body: |
+            Automated sync of vendored Freefall helper modules (`gate.py`, `types.py`, `payload.py`, `LICENSE`) from `walidboulanouar/freefall`.
+
+            - Verified with `python -m scripts.sync_freefall --verify-local`
+            - Verified with `pytest -q tests/test_freefall_sync.py tests/test_visual.py`

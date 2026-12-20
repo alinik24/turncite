@@ -1,0 +1,31 @@
+{
+  "repository": "walidboulanouar/freefall",
+  "url": "https://github.com/walidboulanouar/freefall",
+  "branch": "main",
+  "license": "MIT",
+  "commit": "67d375713405aab12cea4bc5eadab121d822af71",
+  "synced_at": "2026-12-20",
+  "files": {
+    "gate.py": {
+      "upstream_path": "src/freefall/capture/gate.py",
+      "mode": "copy",
+      "sha256": "2b8691a7110a6d672fb3a9b515cc54c5c99d7937cc23a90a3c0070ec178429a4"
+    },
+    "types.py": {
+      "upstream_path": "src/freefall/types.py",
+      "mode": "copy",
+      "sha256": "84734c4af4e8d6c09946e082df35f83d6bd98050cbd12b81e016012749add2c5"
+    },
+    "payload.py": {
+      "upstream_path": "src/freefall/providers/openai_compatible.py",
+      "mode": "extract_function",
+      "symbol": "build_payload",
+      "sha256": "4fc61982de9051eafffcaa5a2d7ef2033fac045d28e2628ad8cc09e60f5b4d7a"
+    },
+    "LICENSE": {
+      "upstream_path": "LICENSE",
+      "mode": "copy",
+      "sha256": "478c053283805560aff36c87c89b64974a3eec03c20d5f02030a45e08aeacf49"
+    }
+  }
+}
