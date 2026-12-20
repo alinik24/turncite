@@ -24,7 +24,8 @@ Three independent research benchmarks motivate the design. ELITR-Bench measures 
 | --- | --- |
 | Record a room, a browser call or both | Choose microphone and shared audio separately beside **Record**. Chrome or Edge controls which sources offer sound. Use headphones to limit echo. |
 | Search while recording | An enabled background researcher follows stable speech and visual observations to draft ideas, questions and exact quoted factual-claim candidates. Review suggested public search terms, then search papers with DOI metadata and available abstracts, repositories and local evidence. |
-| Call on TurnCite | Say “TurnCite, what should we test next?” or “TurnCite, wie können wir das überprüfen?” With automatic research enabled and a qualified model, TurnCite prepares a contextual reply using recent speech and visual evidence. Its source IDs and exact transcript revisions are shown for inspection. |
+| Call on TurnCite | Say “TurnCite, what should we test next?” or “TurnCite, wie können wir das überprüfen?” The alternate calls “Hey assistant” and “Hallo Assistent” work with speech recognizers that mishear the name. A qualified model prepares a source-linked contextual response. |
+| Hear TurnCite during capture | Enable **Speak when called** to hear local English or German replies while microphone and shared-audio capture continue. Say “TurnCite, stop” or press **Stop speaking** to interrupt. Windows installed voices generate audio locally, with no voice cloning or hosted speech synthesis. |
 | Follow speakers | Optional CPU speech recognition pairs Qwen3-ASR with Nemotron Sortformer diarization. Speaker labels are anonymous within a capture. Overlap can hide words. |
 | Check a slide or whiteboard | Follow independent screen and camera streams, or inspect a still image. Changed frames produce source-linked Windows OCR drafts. An enabled vision model can interpret the frame with up to six recent turns. |
 | Review what was said | Search locally, import WebVTT into an empty meeting, compare original and refined wording, or request three draft readings. The panel omits flagged disputed speech. |
@@ -35,6 +36,12 @@ Three independent research benchmarks motivate the design. ELITR-Bench measures 
 ### Meeting participant acceptance
 
 A December 19 public AMI product-design meeting replay exercised both microphone and shared-audio inputs and controlled screen/camera observations. A subsequent real-model test on the captured context responded to English and German call-on turns in 5.64 and 6.69 seconds, proposed a usability experiment, preserved the original price claim and retrieved published paper abstracts through an explicitly approved search. The call-on turns were inserted as transcript text for the participant test. Physical live capture and spoken wake-name accuracy still require an interactive meeting with consenting participants.
+
+### Voice participation and audio routing
+
+Use the **Speak when called** control after enabling meeting AI processing. The app plays only newly addressed replies, with each playback linked to the saved response and its speech revisions. Windows needs an installed English and German speech voice. Select an existing audio output device when supported by the browser. The microphone and shared-audio streams remain active during replies. Short time-bounded matches to the assistant's own playback are flagged as disputed possible echo, with the original captured wording preserved. Mixed speech and unmatched speech remain available.
+
+For in-person meetings, choose speakers or a headset appropriate to the room. For online participants, share TurnCite's browser-tab audio using the conferencing application's sharing feature, or route it through a suitable existing audio output. Audio injection into a third-party call depends on that application's audio routing. Native full-system loopback can capture the assistant's playback as well as other speakers, so a separate output or headphones help isolate the microphone.
 
 ## Run locally
 

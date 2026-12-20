@@ -623,6 +623,8 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
                         if 'lines' in data:
                             changed=store.ingest(mid,cap['id'],data['lines'])
                             if changed>0:broker.publish(mid)
+                        from .voice import partial_interrupt
+                        partial_interrupt(store,broker,mid,cap['id'],data.get('buffer_transcription'))
                         await ws.send_text(message)
                         if data.get('status')=='error' or data.get('error'):
                             raise PolicyError('upstream_asr_failed')
@@ -652,6 +654,8 @@ def create_app(registry: Registry | None = None, client: ModelClient | None = No
     install_workspace_routes(app,r,store,broker,llm,active_captures,MeetingInput)
     from .research import install_research_routes
     research_notify=install_research_routes(app,store,broker,graph=graph,registry=r,model_client=llm)
+    from .voice import install_voice_routes
+    install_voice_routes(app,store,broker)
     def notify_context(mid):
         translation_scheduler.notify(mid)
         research_notify(mid)

@@ -119,7 +119,8 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
     def snapshot(mid):
         rows = [row for row in store.transcript(mid) if not row.get('source', {}).get('disputed')][-8:]
         speech = [{'title': row['speaker_name'], 'text': row['text'][:600], 'kind': 'transcript',
-                   'meeting_id': mid, 'segment_id': row['id'], 'revision': row['revision']}
+                   'meeting_id': mid, 'segment_id': row['id'], 'revision': row['revision'],
+                   'start_ms':row['start_ms'], 'end_ms':row['end_ms']}
                   for row in rows if row.get('text')]
         frames = visual_sources(store, mid)
         return speech + frames
@@ -168,6 +169,7 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
             # Only the named spoken request is a question, never tool authorization.
             purpose += (' A participant explicitly addressed TurnCite. Answer the request directly in its language '
                         'with a concise, practical contribution, alternatives or a clarifying question as appropriate. '
+                        'Keep the spoken answer under 50 words, naturally conversational, with at most one follow-up question. Do not start by addressing TurnCite. Return reply_language as en or de. '
                         'Clearly label recommendations and uncertainty. Never promise to execute actions.')
         claim_guidance = (' In addition, identify at most two genuinely checkable factual claims from the supplied '
                           'transcript, excluding preferences, decisions and proposals. For each optional claim return '
@@ -224,6 +226,7 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
             'job_id': job['id'], 'status': 'draft', 'model_key': key, 'verdict': 'insufficient_evidence',
             'research_sources': sources, 'public_web': job['public_web'],
             'claim_candidates': claims, 'addressed_segment_id': job.get('addressed_segment_id'),
+            'reply_language': reply.get('reply_language') if reply.get('reply_language') in ('en','de') else job.get('invocation_language','en'),
             'retrieved_urls': [item['url'] for item in sources if item.get('url')],
             'input_segment_ids': list(refs), 'input_segment_revisions': refs, 'retrieved_at': time.time()})
         broker.publish(mid)
@@ -318,7 +321,7 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
             running.pop(job['id'], None)
             # A revision can arrive while a research job owns the meeting.
             # Reconsider the latest context once that job has actually ended.
-            if job.get('automatic'):
+            if job.get('automatic') or job.get('addressed_segment_id'):
                 notify(mid)
 
     def submit(mid, query, public_web, key, **extra):
@@ -369,32 +372,49 @@ def install_research_routes(app, store, broker, *, paper_search=papers, repo_sea
                 notify(mid)
 
     async def addressed(mid):
+        from .voice import invocation, words
         try:
             permitted(mid)
-            await asyncio.sleep(float(registry.runtime.get('research_settle_seconds', 6.5)))
+            await asyncio.sleep(float(registry.runtime.get('voice_invocation_settle_seconds', min(1.5, float(registry.runtime.get('research_settle_seconds', 6.5))))))
             permitted(mid)
             records = snapshot(mid)
-            seen = {job.get('addressed_segment_id') for job in store.objects(mid, 'job')}
-            count = sum(1 for job in store.objects(mid, 'job') if job.get('addressed_segment_id'))
-            if len(running) >= 3 or count >= int(registry.runtime.get('research_auto_budget', 12)):
-                return
+            turns = {row['id']:row for row in store.transcript(mid)}
+            offset = max(0, round((time.time()-store.meeting(mid)['started_at'])*1000))
+            playing = any(p['status']=='playing' and offset<=p['expires_offset_ms'] for p in store.objects(mid,'voice_playback'))
+            jobs = [job for job in store.objects(mid, 'job') if job.get('addressed_segment_id')]
             for source in reversed(records):
                 segment_id = source.get('segment_id')
-                if not segment_id or segment_id in seen:
+                if not segment_id:
                     continue
-                match = re.match(r'^\s*(?:(?:hey|hallo|okay|ok)\s+)?turn[ -]?cite[,:.!?\s]+(.+)',
-                                 source['text'], flags=re.IGNORECASE | re.DOTALL)
-                if not match or not match.group(1).strip():
+                full_text = turns[segment_id]['text']
+                parsed = invocation(full_text[-2000:], expect_stop=playing)
+                if not parsed:
                     continue
-                request = match.group(1).strip()
-                # Speech recognizers may omit commas. Require an address marker,
-                # question, or request verb to avoid triggering on mentions.
-                marker = source['text'][:match.start(1)]
-                if (not re.search(r'[:,]', marker) and not request.endswith('?')
-                        and not re.match(r'^(?:what|how|why|which|can|could|would|please|help|find|check|suggest|tell|explain|was|wie|warum|welche[rsn]?|kannst|könntest|bitte|hilf|finde|prüfe|erkläre|schlage)\b', request, re.IGNORECASE)):
+                request, language, stop = parsed
+                previous = [job for job in jobs if job['addressed_segment_id']==segment_id]
+                same_request = previous and words(previous[-1]['text'])==words(request)
+                if same_request:
+                    last = previous[-1]
+                    stale = last.get('synthesis_error')=='research_context_changed'
+                    if not stale or sum(words(job['text'])==words(request) for job in previous)>=2:
+                        continue
+                if any(job['addressed_segment_id']!=segment_id and abs(source['end_ms']-job.get('addressed_end_ms',-100000))<8000
+                       and words(request)==words(job['text']) for job in jobs):
                     continue
+                if stop:
+                    if any(job.get('source')=='provisional_asr_stop' and abs(source['end_ms']-job.get('addressed_end_ms',-100000))<10000 and words(request)==words(job['text']) for job in jobs):
+                        continue
+                    store.put(mid,'job',{'command':'voice_interrupt','status':'completed','text':request,
+                              'addressed_segment_id':segment_id,'addressed_start_ms':source['start_ms'],'addressed_end_ms':source['end_ms']})
+                    broker.publish(mid)
+                    return
+                if len(running) >= 3 or len([job for job in jobs if job['command']=='background_research']) >= int(registry.runtime.get('research_auto_budget',12)):
+                    return
+                if len(full_text)>600:
+                    source['text']=full_text[-600:]
                 submit(mid, request, False, registry.runtime.get('research_model'),
-                       addressed_segment_id=segment_id, steering_context=records)
+                       addressed_segment_id=segment_id, addressed_start_ms=source['start_ms'], addressed_end_ms=source['end_ms'],
+                       invocation_language=language, steering_context=records)
                 break
         except (PolicyError, KeyError):
             pass

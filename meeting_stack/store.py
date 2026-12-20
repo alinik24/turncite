@@ -274,6 +274,8 @@ class Store:
 
     def transcript(self, meeting: str, include_removed: bool=False) -> list[dict]:
         self.meeting(meeting)
+        from .voice import playback_echo_sources
+        playbacks = self.objects(meeting,'voice_playback')
         mappings={(x['capture_id'],x['speaker_cluster']):x['participant_id']
                   for x in self.objects(meeting,'speaker_mapping')}
         participants={x['id']:x for x in self.objects(meeting,'participant')}
@@ -289,6 +291,12 @@ class Store:
                            'speaker_name':participants.get(pid,{}).get('name',
                                ('Caption · '+data['speaker_cluster']) if data.get('source_kind')=='captions'
                                else ('Overlapping voices' if data.get('source',{}).get('overlap_frames') else 'Unknown '+data['speaker_cluster']))})
+        if playbacks:
+            for row in result:
+                echoes = playback_echo_sources(row, playbacks)
+                if echoes:
+                    row['source'] = {**row['source'], 'disputed':True, 'assistant_playback_id':echoes[0], 'assistant_playback_ids':echoes}
+                    row['speaker_name'] = 'Possible TurnCite playback'
         return sorted(result,key=lambda x:(x['start_ms'],x['capture_id'],x['source_index']))
 
     def search(self, query: str, meeting: str) -> list[dict]:

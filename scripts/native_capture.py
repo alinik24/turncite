@@ -52,7 +52,8 @@ class DeviceLane:
         if self.channels not in (1, 2):
             raise RuntimeError(f'{source}: expected mono or stereo input')
         self.rate = int(self.device['defaultSampleRate'])
-        self.frames = queue.Queue(maxsize=40)
+        # Buffer up to 12 seconds of 100 ms PCM callbacks during transient encoder stalls.
+        self.frames = queue.Queue(maxsize=120)
         self.failed = Event()
         self.ring = PCMWindow()
         self.resample_state = None

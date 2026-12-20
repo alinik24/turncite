@@ -40,7 +40,7 @@ class RecordedLane(DeviceLane):
         self.channels = 1
         self.rate = RATE
         self.device = {'index': 0}
-        self.frames = queue.Queue(maxsize=40)
+        self.frames = queue.Queue(maxsize=120)
         self.failed = Event()
         self.ring = PCMWindow()
         self.resample_state = None
