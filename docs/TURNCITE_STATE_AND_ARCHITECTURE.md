@@ -105,17 +105,42 @@ flowchart LR
   - Conservative, time-bounded echo attribution (`playback_echo` / `playback_echo_sources`) marking assistant playback echoes as disputed while preserving raw transcript text.
   - Controlled acoustic duplex replay harness (`scripts/replay_voice_meeting.py`) + unit/JS tests (`tests/test_voice.py`, `tests/voice_participation.test.cjs`) passing.
 
-### C. Remaining Open Work & Unmet Acceptance Gates
-1. **Physical Live Meeting Acceptance:** Real-room microphone + Teams/Zoom/Meet system-audio capture, real webcam/screen sharing, and spoken wake-name accuracy with consenting participants remain unmeasured.
-2. **Multilingual Code-Switch Accuracy (<15% WER Gate):**
-   - DE/EN passes easily (3.11%–4.49% WER with `faster-whisper large-v3`).
-   - **FA/EN code-switching remains above 15%** (best zero-reference acoustic/LLM reconciliation 15.91% on one 10-utterance subset, regressed to 29.73% on holdout; Whisper alone 25.90%–41.03%).
-3. **Mixed-Channel Overlap & Diarization Accuracy:**
-   - MOSS Transcribe Diarize Q8 clears 15% cpWER (11.68% / 11.82% on AMI ES2004a excerpts) but has 20.91%–24.09% ordinary WER, 37%–40% DER, and returns **zero** concurrent overlapping intervals.
-   - True mixed-channel overlap separation + speaker-attributed WER on 30-minute meetings remains open.
-4. **Live Sidecar Integration Validation:** Freefall MCP desktop actions and Graphiti temporal memory ingestion need live end-to-end validation beyond mocked/unit tests.
-5. **Realtime Video + Audio Meeting Attendance:** Current pipeline is turn-based (8s/45s speech windows + change-gated stills + HTTP LLM calls). True sub-second multimodal realtime participation (seeing live video + hearing live audio + speaking naturally) is the next major architectural leap.
-6. **Production Tenancy, Retention & Backup:** Current backup covers SQLite only; multi-user tenancy and retention policies are not yet built.
+### C. Remaining Open Work, Unmet Gates & Early-Plan Reconciliation
+
+A full audit against the original `turncite-dev` master plan (`review/plan.csv` G00–G34, `docs/NEXT_PR_PLAN.md` PR-1..PR-10, and `docs/UPSTREAM_FEATURE_REVIEW.md`) confirms that **all core backend modules were preserved** in `turncite` (only the retired `hermes_bridge.py` was dropped), while surfacing two important categories of remaining work:
+
+#### 1. Unmet Product & Acceptance Gates
+1. **Physical Live Meeting & 30-Minute Stress Acceptance (`G05`, `G06`, `G28`):** Real-room microphone + Teams/Zoom/Meet dual-clock capture, real 3-speaker room corpus, real webcam/screen sharing, and 30+ minute joint ASR+diarization+translation stress remain unmeasured.
+2. **Multilingual Code-Switch Accuracy <15% WER (`G09`):** DE/EN passes (3.11%–4.49% WER with `faster-whisper large-v3`). **FA/EN code-switching remains above 15%** (best zero-reference reconciliation 15.91% on one 10-utterance subset, regressed to 29.73% on holdout; Whisper alone 25.90%–41.03%).
+3. **Mixed-Channel Overlap & 8-Speaker Diarization (`G08`):** MOSS Transcribe Diarize Q8 clears 15% cpWER (11.68% / 11.82% on AMI ES2004a excerpts) but has 20.91%–24.09% ordinary WER, 37%–40% DER, and returns **zero** concurrent overlapping intervals.
+4. **Causal Semantic End-of-Turn (EOT) (`G10`):** Semantic turn detection / false-interruption benchmarking (e.g., Smart Turn v3.2 / LiveKit TurnDetector) is still queued.
+5. **Live Translation Lag & Sidecar Validation (`G11`, Loop 3a/4):** `live_translation.py`, Freefall MCP (`sidecar.py` / `freefall_capture.py`), and Graphiti (`memory_graph.py`) are implemented in code but still need live end-to-end latency/ingestion validation.
+6. **Early Upstream-Inspired Product Features Still Deferred (`G14`, `G20`–`G23`, `G27`):**
+   - **Consented speaker voice enrollment** (`G14`, SpeechBrain ECAPA / WeSpeaker + FAR/FRR + revocation) — intentionally GDPR/biometric-gated.
+   - **Pre-meeting calendar agenda briefs & authenticated OAuth connectors** (`G20`, `G21`) — portable `.eml`/`.ics` drafts exist; live OAuth sending/calendar sync remains held.
+   - **Autonomous platform call joining** (`G22`, `G23` — Vexa bot / Zoom RTMS / WebRTC virtual device) — deferred behind platform & consent acceptance.
+   - **Audio-file import & re-transcription** (Meetily-inspired), **late-join recap from selected position** (Amurex-inspired), **diarization-backed conversation metrics** (`call.md`-inspired), and **visible non-stealth desktop overlay/shortcuts** (`Pluely`/`free-cluely`-inspired).
+   - **Production tenancy, retention & app-level encryption** (`G27`) — current app is single-user loopback with SQLite-only backup.
+7. **Realtime Video + Audio Meeting Attendance:** Current pipeline is turn-based (8s/45s speech windows + change-gated stills + HTTP LLM calls). True sub-second multimodal realtime participation (seeing live video + hearing live audio + speaking naturally) is the next major architectural leap.
+
+#### 2. Test Coverage & Utility Script Gaps Caught in `turncite-dev` → `turncite` Cutover
+When `alinik24/turncite` was created as the lean public repo, all core `meeting_stack/` modules were carried over, **but a large portion of the older regression suite and several utility scripts were left behind in `turncite-dev`**:
+- **Regression Test Gap:** `turncite-dev` ran **257 Python + 25 Node tests**, whereas `turncite` currently runs **97–100 Python + 2–3 Node tests**. Preserved modules without ported tests in `turncite/tests/` include: `store`, `meeting_state`, `event_drafts`, `followup`, `history`, `live_translation`, `long_report`, `state_backup`, `privacy_boundaries`, `agent_boundaries`, `evalkit/*`, `speech_*`, and UI history/transcript-action Node tests. **Recommendation:** Port the high-value contract, privacy, boundary, and state-backup tests from `turncite-dev/tests/` into `turncite/tests/` so CI protects all preserved layers.
+- **Useful Operational Scripts Left in `turncite-dev/scripts/`:**
+  - `backup_meeting_state.py` (CLI wrapper for `meeting_stack/state_backup.py`)
+  - `asr_bench.py` (paced benchmark CLI for `meeting_stack/evalkit/`)
+  - `pressure_test.py` (5,000-segment concurrency/conflict stress script)
+  - `Protect-State.ps1` (Windows state-directory ACL hardening)
+  - `Install-AppShortcut.ps1` / `Open-MeetingStack.ps1` (daily Chrome app-window launcher)
+
+#### 3. Audit of Separate Strategic Investigation (Reconciled to Dec 20, 2026)
+An independent review drafted against the pre-December-18 `turncite-dev` snapshot was reconciled against current `alinik24/turncite`:
+- **Already Completed on `main`:** Single public repo cutover (`alinik24/turncite`, `turncite-dev` archived); retirement of `hermes_bridge.py`, `start_asr_cpu.py`, `streaming_acceptance.py`, and Oct audit noise; `scripts/native_capture.py` (`PyAudioWPatch` + 60s ring buffer); unified `meeting_stack.cli` launcher; EN/DE/FA + AMI bake-off in `BENCHMARKS.md`; rolling 45s audio-backed refinement; Freefall MCP sidecar (`sidecar.py`); Graphiti projector (`memory_graph.py`); non-blocking integrated researcher (`research.py`); and GEO-ready `README.md`, `llms.txt`, `CITATION.cff`, comparison table, and static `docs/`.
+- **Superseded / Optional:** Replacing `research.py` with LangGraph 1.2 + `SqliteSaver` is not required for basic non-blocking research (already solved cleanly without heavy dependencies), though multi-hop iterative research with mid-flight steering checkpoints remains an optional future upgrade.
+- **Still Valid & High-Value Clues to Integrate Next:**
+  1. **30-second real demo GIF/MP4** above the fold in `README.md` (currently only static offline `docs/preview.png`).
+  2. **Distribution & Discoverability Pack:** Add `pyproject.toml` / reusable `uvx turncite-mcp` package, set GitHub Topics (`meeting-assistant`, `mcp-server`, `speaker-diarization`, `local-first`, `whisper`, `nemotron`, `voice-agent`), submit to `awesome-mcp-servers` / `awesome-selfhosted` / `awesome-local-ai`, publish the EN/DE/FA + AMI benchmark post (Show HN / r/LocalLLaMA / HF), and track LLM citation share (e.g., via GEO audit tooling).
+  3. **Bounded Solo-Dev Fast Mode (`MEETING_FAST_MODE=1`):** Optional local-only dev flag to reduce probe/setup friction during solo synthetic iteration — strictly disallowed for multi-participant real meetings so consent invariants remain intact.
 
 ---
 
@@ -166,17 +191,22 @@ flowchart LR
 | **sherpa-onnx** | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (`2.0.4`) | Local ONNX ASR/diarization runtime |
 | **PyAudioWPatch** | [s0d3s/PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) (`0.2.12.9`) | Native Windows WASAPI loopback + microphone capture |
 | **Chatterbox** | [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox) | Optional future MIT watermarked TTS |
-| **Comparable Ecosystem** | [Meetily](https://github.com/Zackriya-Solutions/meetily), [Granola](https://www.granola.ai/ai-meeting-assistant), [Vexa](https://github.com/Vexa-ai/vexa), [Call.md](https://github.com/video-db/call.md) | Architectural benchmarks & optional future call-bot adapter (Vexa) |
+| **Kyutai Moshi / STT** | [kyutai-labs/moshi](https://github.com/kyutai-labs/moshi) / [delayed-streams-modeling](https://github.com/kyutai-labs/delayed-streams-modeling) | Duplex speech & streaming STT architecture reference (not integrated) |
+| **Smart Turn / LiveKit EOT** | [pipecat-ai/smart-turn](https://github.com/pipecat-ai/smart-turn) | Candidate semantic end-of-turn (EOT) detector (`G10`) |
+| **OpenAI Dots & Realtime API** | [OpenAI Dots](https://openai.com/index/introducing-dots/) / [Realtime API](https://developers.openai.com/api/docs/guides/realtime-conversations) / [ChatGPT Voice](https://help.openai.com/en/articles/20001274-chatgpt-voice) | Realtime voice/video & persistent agent interaction reference (opt-in future lane when owner API policy allows) |
+| **Comparable Ecosystem (9 Reviewed)** | [Meetily](https://github.com/Zackriya-Solutions/meetily), [Granola](https://www.granola.ai/ai-meeting-assistant), [Vexa](https://github.com/Vexa-ai/vexa), [Call.md](https://github.com/video-db/call.md), [Amurex](https://github.com/thepersonalaicompany/amurex), [Parabol](https://github.com/ParabolInc/parabol), [Natively](https://github.com/Natively-AI-assistant/natively-cluely-ai-assistant), [Pluely](https://github.com/iamsrikanthnani/pluely), [free-cluely](https://github.com/Prat011/free-cluely) | Feature & architecture benchmarks (stealth/evasion explicitly excluded; Vexa is top candidate for future call-bot adapter) |
 
-### C. Academic Benchmarks & Datasets Referenced
+### C. Academic Benchmarks, Datasets & Discoverability Papers Referenced
 
 - **ELITR-Bench** — [arXiv:2403.20262](https://arxiv.org/abs/2403.20262) (ASR noise impact on meeting QA)
 - **PoSum-Bench** — [EMNLP 2025](https://aclanthology.org/2025.emnlp-main.404/) (positional omissions in conversational summaries)
 - **CS-Sum** — [NewSum 2025](https://aclanthology.org/2025.newsum-main.3/) (meaning-changing errors in mixed-language summaries)
 - **Perle ASR Code-Switch Benchmark** — [Perle-ai/ASR_Code_Switch](https://huggingface.co/datasets/Perle-ai/ASR_Code_Switch) & [arXiv:2605.19069](https://arxiv.org/abs/2605.19069)
+- **Streaming ASR / VibeVoice Papers** — `arXiv:2604.14493`, `arXiv:2609.02812`
 - **AMI Meeting Corpus** — [AMI Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) & [AMI IHM](https://huggingface.co/datasets/edinburghcstr/ami) (ES2004a)
 - **MIT OCW Brainstorming Workshop** — [RES.3-003](https://ocw.mit.edu/courses/res-3-003-learn-to-build-your-own-videogame-with-the-unity-game-engine-and-microsoft-kinect-january-iap-2017/resources/collaboration-ideation-and-brainstorming/) (28m49s development benchmark)
 - **FLEURS** — `mteb/fleurs` (EN, DE, FA monolingual baselines)
+- **GEO / AI Search Discoverability** — KDD 2024 GEO (`arXiv:2311.09735`) & Tian et al. (`arXiv:2603.09296`)
 
 ---
 
